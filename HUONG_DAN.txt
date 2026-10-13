@@ -1,0 +1,89 @@
+===================================================
+ HƯỚNG DẪN SỬ DỤNG - mes_encryption_lan
+ Mã hóa và giấu tin nhắn trên Facebook Messenger
+===================================================
+
+1. TOOL NÀY LÀM GÌ
+-------------------
+Cho phép bạn gửi một tin nhắn Facebook mà nội dung bí mật được mã hóa
+và giấu vào trong một tin trông bình thường. Chỉ người cũng cài tool này
+và nhập đúng PIN mới đọc được phần bí mật. Người khác chỉ thấy tin mồi
+bình thường.
+
+Cách dùng: gõ phần bí mật nằm giữa hai dấu thăng, ví dụ:
+   tối nay rảnh không #qua nhà lấy đồ, mã cửa 2468# ok
+
+Phần trong #...# sẽ được mã hóa và giấu đi khi gửi.
+
+
+2. YÊU CẦU
+----------
+- Trình duyệt Google Chrome (hoặc trình duyệt dùng được Tampermonkey).
+- Extension Tampermonkey.
+- Dùng trên Facebook/Messenger bản web (facebook.com, messenger.com).
+  Không chạy trên app điện thoại.
+
+
+3. CÀI ĐẶT
+----------
+Bước 1: Cài Tampermonkey
+   Vào Chrome Web Store, tìm "Tampermonkey", bấm Thêm vào Chrome.
+
+Bước 2: Bật quyền chạy userscript (Chrome bản mới bắt buộc)
+   - Mở chrome://extensions
+   - Bật Developer mode (công tắc góc trên bên phải)
+   - Mở Details của Tampermonkey, kéo xuống bật "Allow user scripts"
+   Thiếu bước này tool sẽ không chạy, khung không hiện.
+
+Bước 3: Thêm script
+   Cách 1: kéo file mes_encryption_lan.user.js thả vào một tab Chrome,
+           Tampermonkey hiện trang cài, bấm Install.
+   Cách 2: bấm icon Tampermonkey, chọn "Create a new script",
+           xóa hết nội dung mẫu, dán toàn bộ nội dung file vào, lưu Cmd+S.
+
+Bước 4: Tắt tool cũ nếu có
+   Nếu đang cài extension "Invisible Message for Facebook", hãy tắt nó đi,
+   hai cái cùng chạy sẽ xung đột.
+
+
+4. CÁCH DÙNG
+------------
+- Mở lại facebook.com hoặc messenger.com, chờ vài giây.
+- Góc dưới bên trái hiện khung nhỏ "mes_encryption_lan".
+- Bấm vào thanh tiêu đề để thu gọn hoặc mở lại khung.
+- Tích "Bật mã hóa/giải mã".
+- Nhập PIN chung, ví dụ 1234. Để trống PIN thì chỉ giấu, không mã hóa.
+- Gõ tin, đặt phần bí mật trong #...#, rồi gửi như bình thường.
+
+Người nhận:
+- Cũng phải cài tool này và nhập ĐÚNG CÙNG PIN.
+- Khi đó tin sẽ hiện thêm một dòng:  tin nhắn ẩn: <nội dung>
+- Sai PIN hoặc không có PIN thì hiện [sai PIN] hoặc [tin mã hóa, cần PIN].
+
+Hai người phải thống nhất PIN với nhau qua kênh khác (nhắn Zalo, gặp mặt).
+Không gửi PIN qua chính Messenger.
+
+
+5. LƯU Ý VÀ HẠN CHẾ
+-------------------
+- Giữ tin bí mật ngắn gọn. Nội dung dài sẽ tạo phần giấu rất to.
+- Không dùng được trên app điện thoại, chỉ bản web.
+- Facebook vẫn biết bạn nhắn ai, lúc nào. Tool chỉ giấu nội dung.
+- PIN là bí mật duy nhất. Chọn PIN khó đoán, đừng để lộ.
+- PIN lưu tạm trong phiên, đóng trình duyệt là phải nhập lại.
+
+
+6. GẶP LỖI
+----------
+- Không thấy khung ở góc dưới trái:
+   Kiểm tra đã bật "Allow user scripts" ở chrome://extensions chưa,
+   rồi tải lại trang. Kiểm tra script đang bật trong Tampermonkey.
+- Tin gửi đi hiện ra một đống ký tự lạ:
+   Có thể do nền tảng hiển thị ký tự ẩn. Báo lại để chỉnh bộ ký tự giấu.
+- Dán tin vào ô chat thì hỏng:
+   Không dán tay. Cứ gõ #...# bình thường, tool tự xử lý lúc gửi.
+
+
+===================================================
+ Dự án: facebook-message-encryption
+===================================================
