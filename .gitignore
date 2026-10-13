@@ -1,0 +1,16 @@
+# Thư mục chứa extension tham khảo đã bóc ra, không đưa lên repo
+_invisible_ext/
+
+# Phụ thuộc và build
+node_modules/
+dist/
+build/
+
+# Hệ thống
+.DS_Store
+*.log
+Thumbs.db
+
+# Môi trường
+.env
+.env.local
