@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         FB Encrypted Invisible Message
+// @name         mes_encryption_lan
 // @namespace    https://github.com/truongdoquocanh26122006-sys/facebook-message-encryption
 // @version      0.1.0
 // @description  Mã hóa + giấu tin nhắn Facebook Messenger. Gõ #bí mật# để mã hóa, người có cùng PIN và userscript mới đọc được.
@@ -192,7 +192,7 @@
     box.id = "fbenc-panel";
     box.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483647;background:#171a21;color:#e6e8ee;border:1px solid #2b303b;border-radius:10px;padding:10px 12px;font:13px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);width:230px";
     box.innerHTML =
-      '<div style="font-weight:600;margin-bottom:8px">🔒 Encrypted Message</div>'
+      '<div style="font-weight:600;margin-bottom:8px">🔒 mes_encryption_lan</div>'
       + '<label style="display:flex;gap:7px;align-items:center;margin-bottom:8px;cursor:pointer">'
       + '<input id="fbenc-enabled" type="checkbox"> <span>Bật mã hóa/giải mã</span></label>'
       + '<input id="fbenc-pin" type="password" placeholder="Nhập PIN chung" '
