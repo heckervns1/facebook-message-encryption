@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test toàn luồng - mã hóa + giấu tin</title>
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--border:#272b35;--text:#e6e8ee;--muted:#9aa3b2;--accent:#4f8cff;--ok:#39d98a;--bad:#ff6b6b;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;padding:24px}
+  .wrap{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+  h1{font-size:20px;margin:0}
+  p.sub{color:var(--muted);margin:0 0 4px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px}
+  .card h2{font-size:15px;margin:0 0 12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  input,textarea{width:100%;background:#0f1218;border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font:inherit}
+  textarea{min-height:60px;resize:vertical;font-family:var(--mono);font-size:13px}
+  .row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .row > div{flex:1;min-width:120px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+  button:active{transform:translateY(1px)}
+  .check{display:flex;gap:7px;align-items:center;color:var(--muted);font-size:13px;margin-top:6px}
+  .check input{width:auto}
+  .out{margin-top:10px;font-family:var(--mono);font-size:13px;word-break:break-all;white-space:pre-wrap;color:var(--muted)}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+  .pass{background:rgba(57,217,138,.15);color:var(--ok)}.fail{background:rgba(255,107,107,.15);color:var(--bad)}
+  .test{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--border);font-size:14px}
+  .test:last-child{border-bottom:0}.test .name{flex:1}
+  code{background:#0f1218;padding:1px 5px;border-radius:4px;font-size:12px}
+  .hint{color:var(--muted);font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Test toàn luồng</h1>
+    <p class="sub">Gói phần bí mật trong <code>&gt;...&lt;</code>. Có PIN thì mã hóa rồi giấu, không PIN thì chỉ giấu. Bên nhận cần đúng PIN mới đọc được tin mã hóa.</p>
+  </div>
+
+  <div class="card">
+    <h2>Bên gửi</h2>
+    <label>Tin soạn (phần bí mật đặt trong &gt;...&lt;)</label>
+    <input id="compose" value="tối nay rảnh không >qua nhà t lấy đồ nhé, mật khẩu cửa 2468< ok">
+    <div class="row">
+      <div>
+        <label>PIN (để trống = chỉ giấu, không mã hóa)</label>
+        <input id="sendPin" value="1234">
+      </div>
+      <button id="btnSend">Tạo tin để gửi</button>
+    </div>
+    <label>Tin sẽ gửi đi (copy dán vào Messenger)</label>
+    <div class="out" id="sentOut"></div>
+    <p class="hint" id="sentMeta"></p>
+  </div>
+
+  <div class="card">
+    <h2>Bên nhận</h2>
+    <label>Tin nhận được</label>
+    <textarea id="recv" placeholder="Dán tin nhận được vào đây"></textarea>
+    <div class="row">
+      <div>
+        <label>PIN</label>
+        <input id="recvPin" value="1234">
+      </div>
+      <button id="btnRecv">Đọc</button>
+    </div>
+    <div class="out" id="recvOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>Self-test</h2>
+    <div class="row"><button class="ghost" id="btnTest">Chạy test</button></div>
+    <div id="testOut" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<script type="module">
+/* Lõi được nhúng inline cho trang test. Bản chuẩn nằm ở src/crypto.js, src/stego.js, src/message.js */
+
+/* ---------- crypto ---------- */
+const PBKDF2_ITERATIONS=150000, SALT_LEN=16, IV_LEN=12, ENC_MARKER="ENC1:";
+const te=new TextEncoder(), td=new TextDecoder();
+const bytesToB64=b=>{let s="";const c=0x8000;for(let i=0;i<b.length;i+=c)s+=String.fromCharCode.apply(null,b.subarray(i,i+c));return btoa(s);};
+const b64ToBytes=s=>{const b=atob(s),o=new Uint8Array(b.length);for(let i=0;i<b.length;i++)o[i]=b.charCodeAt(i);return o;};
+async function deriveKey(pin,salt){const base=await crypto.subtle.importKey("raw",te.encode(pin),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:PBKDF2_ITERATIONS,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);}
+async function encrypt(pt,pin){const salt=crypto.getRandomValues(new Uint8Array(SALT_LEN)),iv=crypto.getRandomValues(new Uint8Array(IV_LEN));const key=await deriveKey(pin,salt);const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,te.encode(pt)));const out=new Uint8Array(SALT_LEN+IV_LEN+ct.length);out.set(salt,0);out.set(iv,SALT_LEN);out.set(ct,SALT_LEN+IV_LEN);return ENC_MARKER+bytesToB64(out);}
+async function decrypt(p,pin){try{if(typeof p!=="string"||!p.startsWith(ENC_MARKER))return null;const d=b64ToBytes(p.slice(ENC_MARKER.length));if(d.length<SALT_LEN+IV_LEN+1)return null;const salt=d.slice(0,SALT_LEN),iv=d.slice(SALT_LEN,SALT_LEN+IV_LEN),ct=d.slice(SALT_LEN+IV_LEN);const key=await deriveKey(pin,salt);return td.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv},key,ct));}catch{return null;}}
+const isEncrypted=s=>typeof s==="string"&&s.startsWith(ENC_MARKER);
+
+/* ---------- stego ---------- */
+const START=0x200C, END=0xE007F, ALPHABET=Array.from({length:16},(_,i)=>0xE0041+i), ALPHABET_MAP=Object.fromEntries(ALPHABET.map((cp,i)=>[cp,i]));
+const S=String.fromCodePoint(START), E=String.fromCodePoint(END), tagChar=n=>String.fromCodePoint(ALPHABET[n]);
+function encode(str){const b=te.encode(str);let o=S;for(const x of b)o+=tagChar(x>>4)+tagChar(x&15);return o+E;}
+function extractPayload(s){const si=s.indexOf(S);if(si<0)return null;const ei=s.indexOf(E,si+1);if(ei<0)return null;return s.slice(si+1,ei);}
+function decode(s){const p=extractPayload(s);if(p===null)return null;const cps=[...p].map(ch=>ALPHABET_MAP[ch.codePointAt(0)]);if(cps.some(v=>v===undefined)||cps.length%2!==0)return null;const by=new Uint8Array(cps.length/2);for(let i=0;i<by.length;i++)by[i]=(cps[2*i]<<4)|cps[2*i+1];try{return td.decode(by);}catch{return null;}}
+function hasHidden(s){return extractPayload(s)!==null;}
+function replaceHidden(s,rep){const si=s.indexOf(S);if(si<0)return s;const ei=s.indexOf(E,si+1);if(ei<0)return s;return s.slice(0,si)+rep+s.slice(ei+1);}
+function visibleText(s){return [...s].filter(ch=>{const c=ch.codePointAt(0);return !(c===START||(c>=0xE0000&&c<=0xE007F));}).join("");}
+
+/* ---------- message layer ---------- */
+const RAW_MARKER="RAW1:", SECRET_RE=/\s*>([\s\S]+?)<\s*/;
+async function hideInMessage(text,pin){const m=text.match(SECRET_RE);if(!m)return text;const payload=pin?await encrypt(m[1],pin):RAW_MARKER+m[1];return text.replace(SECRET_RE," "+encode(payload));}
+async function revealFromMessage(text,pin){
+  if(!hasHidden(text))return{found:false,text};
+  const payload=decode(text);if(payload===null)return{found:false,text};
+  if(isEncrypted(payload)){
+    if(!pin)return{found:true,encrypted:true,locked:true,secret:null,display:replaceHidden(text,"[tin mã hóa, cần PIN]")};
+    const s=await decrypt(payload,pin);
+    if(s===null)return{found:true,encrypted:true,locked:true,wrongPin:true,secret:null,display:replaceHidden(text,"[sai PIN]")};
+    return{found:true,encrypted:true,locked:false,secret:s,display:replaceHidden(text,">"+s+"<")};
+  }
+  const s=payload.startsWith(RAW_MARKER)?payload.slice(RAW_MARKER.length):payload;
+  return{found:true,encrypted:false,locked:false,secret:s,display:replaceHidden(text,">"+s+"<")};
+}
+
+/* ---------- UI ---------- */
+const $=id=>document.getElementById(id);
+let lastSent="";
+$("btnSend").onclick=async()=>{
+  const pin=$("sendPin").value.trim()||null;
+  lastSent=await hideInMessage($("compose").value,pin);
+  $("sentOut").textContent=lastSent;
+  $("recv").value=lastSent;
+  const vis=visibleText(lastSent);
+  $("sentMeta").textContent=`${pin?"Có mã hóa (AES-GCM)":"Chỉ giấu, không mã hóa"}. `
+    +`Người thường chỉ thấy: "${vis}" — dài ${[...vis].length} ký tự; tin thật dài ${[...lastSent].length} ký tự.`;
+};
+$("btnRecv").onclick=async()=>{
+  const r=await revealFromMessage($("recv").value,$("recvPin").value.trim()||null);
+  if(!r.found){$("recvOut").textContent="Không có đoạn ẩn trong tin này.";return;}
+  if(r.locked){$("recvOut").textContent=(r.wrongPin?"Sai PIN. ":"Tin đã mã hóa, cần PIN đúng. ")+"Hiển thị: "+r.display;return;}
+  $("recvOut").textContent=`Nội dung ẩn: ${r.secret}\n(${r.encrypted?"đã giải mã":"không mã hóa, chỉ giấu"})\nHiển thị: ${r.display}`;
+};
+$("btnTest").onclick=async()=>{
+  const box=$("testOut");box.innerHTML="";const Rs=[];const add=(n,c)=>Rs.push({n,c});
+  const carrier="ok mai gặp nhé >điểm hẹn: quán cũ 7h 🤫< nhé";
+  const sent=await hideInMessage(carrier,"pin-abc");
+  add("Người thường không thấy phần bí mật", visibleText(sent)==="ok mai gặp nhé nhé");
+  add("Đúng PIN đọc được", (await revealFromMessage(sent,"pin-abc")).secret==="điểm hẹn: quán cũ 7h 🤫");
+  add("Sai PIN -> khóa", (await revealFromMessage(sent,"pin-sai")).locked===true);
+  add("Không PIN -> khóa (tin mã hóa)", (await revealFromMessage(sent,null)).locked===true);
+  const s2=await hideInMessage("chào >chỉ giấu thôi< nhé",null);
+  const r2=await revealFromMessage(s2,null);
+  add("Chỉ giấu: đọc được không cần PIN", r2.secret==="chỉ giấu thôi"&&r2.encrypted===false);
+  add("Không có >...< thì giữ nguyên", (await hideInMessage("tin thường","pin"))==="tin thường");
+  add("Tin thường -> found=false", (await revealFromMessage("tin thường","pin")).found===false);
+  for(const r of Rs){const el=document.createElement("div");el.className="test";el.innerHTML=`<span class="pill ${r.c?'pass':'fail'}">${r.c?'PASS':'FAIL'}</span><span class="name">${r.n}</span>`;box.appendChild(el);}
+  const p=Rs.filter(r=>r.c).length;const sum=document.createElement("div");sum.style.marginTop="12px";sum.innerHTML=`<b>${p}/${Rs.length}</b> test đạt.`;box.appendChild(sum);
+};
+</script>
+</body>
+</html>
