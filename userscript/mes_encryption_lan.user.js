@@ -2,7 +2,7 @@
 // @name         mes_encryption_lan
 // @namespace    https://github.com/truongdoquocanh26122006-sys/facebook-message-encryption
 // @version      0.1.1
-// @description  Mã hóa + giấu tin nhắn Facebook Messenger. Gõ #bí mật# để mã hóa, người có cùng PIN và userscript mới đọc được.
+// @description  Mã hóa và giấu tin nhắn Facebook Messenger, gõ #bí mật# để mã hóa
 // @author       Qa
 // @match        https://*.facebook.com/*
 // @match        https://*.messenger.com/*
@@ -15,17 +15,17 @@
 (function () {
   "use strict";
 
-  /* ========================================================================
-     1) CRYPTO đồng bộ: PBKDF2-SHA256 (dẫn xuất khóa từ PIN) + NaCl secretbox
-     ======================================================================== */
+  // phan crypto: pbkdf2 doi pin ra khoa + secretbox de ma hoa
   const SALT_LEN = 16, NONCE_LEN = 24, PBKDF2_ITER = 20000, ENC_MARKER = "ENC:", RAW_MARKER = "RAW:";
   const te = new TextEncoder(), td = new TextDecoder();
   const u8 = s => te.encode(s);
 
   function hmacArr(key, msg) { return sha256.hmac.create(key).update(msg).array(); }
-  function pbkdf2(pass, salt, iter, dkLen) { // dkLen <= 32 (1 block HMAC-SHA256)
+
+  // doi pin + salt ra khoa 32 byte
+  function pbkdf2(pass, salt, iter, dkLen) {
     const int1 = new Uint8Array(salt.length + 4);
-    int1.set(salt, 0); int1[salt.length + 3] = 1;            // salt || INT_BE(1)
+    int1.set(salt, 0); int1[salt.length + 3] = 1;
     let u = hmacArr(pass, int1), t = u.slice();
     for (let i = 1; i < iter; i++) { u = hmacArr(pass, u); for (let j = 0; j < 32; j++) t[j] ^= u[j]; }
     return new Uint8Array(t.slice(0, dkLen));
@@ -34,6 +34,7 @@
   const toB64 = b => { let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
   const fromB64 = s => { const bin = atob(s), o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; };
 
+  // ma hoa, tra ve ENC: + base64(salt|nonce|box)
   function encrypt(plaintext, pin) {
     const salt = nacl.randomBytes(SALT_LEN);
     const key = pbkdf2(u8(pin), salt, PBKDF2_ITER, 32);
@@ -43,6 +44,8 @@
     out.set(salt, 0); out.set(nonce, SALT_LEN); out.set(box, SALT_LEN + NONCE_LEN);
     return ENC_MARKER + toB64(out);
   }
+
+  // giai ma, sai pin hoac hong thi tra null
   function decrypt(payload, pin) {
     try {
       if (!payload.startsWith(ENC_MARKER)) return null;
@@ -55,9 +58,7 @@
     } catch { return null; }
   }
 
-  /* ========================================================================
-     2) STEGO: giấu chuỗi bằng ký tự Unicode tag (giữ nguyên cách của v4.6)
-     ======================================================================== */
+  // phan giau tin bang ky tu tag an (lay cach cua ban v4.6)
   const PADDING_START = "‌", PADDING_END = "\u{e0061}";
   const CHARS = [
     "\u{e0062}","\u{e0063}","\u{e0064}","\u{e0065}","\u{e0066}","\u{e0067}","\u{e0068}","\u{e0069}",
@@ -69,8 +70,12 @@
   const lenCalc = (base, n) => { let L = 0, c = 1; while (c < n) { c *= base; L++; } return L; };
   const BASE = CHARS.length, LEN = lenCalc(BASE, 1114112);
   const charConvert = ch => { let cc = ch.codePointAt(0), a = []; while (cc > 0) { a.push(cc % BASE); cc = ~~(cc / BASE); } while (a.length < LEN) a.push(0); return a.reverse(); };
+
+  // chuoi -> ky tu an
   const encode = s => PADDING_START + [...s].map(charConvert).map(a => a.reduce((x, d) => x + CHARS[d], "")).join("") + PADDING_END;
   const encodedPattern = new RegExp(`${PADDING_START}([${CHARS.join("")}]+?)${PADDING_END}`, "u");
+
+  // ky tu an -> chuoi
   function decode(s) {
     const m = encodedPattern.exec(s); if (!m) return null;
     let cur = [], res = "";
@@ -86,12 +91,10 @@
   }
   const hasEncoded = s => encodedPattern.test(s);
 
-  /* ========================================================================
-     3) TRẠNG THÁI + PIN (lưu trong sessionStorage, hết phiên là mất)
-     ======================================================================== */
+  // trang thai + pin, luu trong phien
   const state = { enabled: true, pin: null };
-  const outCache = new Map();   // pin|secret -> chuỗi đã encode (tránh mã hóa lại mỗi lần render)
-  const inCache  = new Map();   // pin|payload -> nội dung đã giải mã
+  const outCache = new Map();
+  const inCache  = new Map();
   try {
     state.pin = sessionStorage.getItem("fbenc_pin") || null;
     const e = sessionStorage.getItem("fbenc_enabled");
@@ -100,11 +103,9 @@
   function setPin(p) { state.pin = p || null; outCache.clear(); inCache.clear(); try { p ? sessionStorage.setItem("fbenc_pin", p) : sessionStorage.removeItem("fbenc_pin"); } catch {} }
   function setEnabled(v) { state.enabled = v; try { sessionStorage.setItem("fbenc_enabled", v ? "1" : "0"); } catch {} }
 
-  /* ========================================================================
-     4) BIẾN ĐỔI TIN: quy ước #bí mật#
-     ======================================================================== */
   const SHOULD_ENCODE = / *#(.+?)# */;
 
+  // luc gui: bat #...#, ma hoa roi giau (co cache cho do lag)
   function hideOutgoing(text) {
     if (!state.enabled) return text;
     try {
@@ -121,10 +122,11 @@
         }
         return text.replace(SHOULD_ENCODE, " " + enc);
       }
-    } catch (err) { console.log("[FBEnc] encode error", err); }
+    } catch (err) { console.log("[mes] loi ma hoa", err); }
     return text;
   }
 
+  // luc nhan: thay ky tu an bang "tin nhan an: ..."
   function revealIncoming(text) {
     if (!hasEncoded(text)) return text;
     try {
@@ -150,12 +152,10 @@
       }
       const visible = text.replace(encodedPattern, "");
       return visible + "\ntin nhắn ẩn: " + body;
-    } catch (err) { console.log("[FBEnc] decode error", err); return text; }
+    } catch (err) { console.log("[mes] loi giai ma", err); return text; }
   }
 
-  /* ========================================================================
-     5) HOOK vào Facebook qua requireLazy
-     ======================================================================== */
+  // moc vao ham xu ly text cua facebook
   function patchModules() {
     window.requireLazy(
       ["MWUnvaultedText", "MAWSecureComposerText", "LexicalText"],
@@ -172,20 +172,20 @@
           const orig = MWUnvaultedText.useMWUnvaultedText;
           MWUnvaultedText.useMWUnvaultedText = function (isSecure, vaulted) { return revealIncoming(orig(isSecure, vaulted)); };
         }
-        console.log("[FBEnc] đã hook vào Messenger.");
+        console.log("[mes] da hook xong");
       }
     );
   }
+
+  // cho requireLazy co san roi moi hook
   function waitRequireLazy(tries) {
-    if (window.requireLazy) { try { patchModules(); } catch (e) { console.log("[FBEnc] patch lỗi", e); } return; }
-    if (tries <= 0) { console.log("[FBEnc] không tìm thấy requireLazy."); return; }
+    if (window.requireLazy) { try { patchModules(); } catch (e) { console.log("[mes] loi patch", e); } return; }
+    if (tries <= 0) { console.log("[mes] khong thay requireLazy"); return; }
     setTimeout(() => waitRequireLazy(tries - 1), 200);
   }
-  waitRequireLazy(150); // chờ tối đa ~30s
+  waitRequireLazy(150);
 
-  /* ========================================================================
-     6) UI nhỏ để nhập PIN và bật/tắt
-     ======================================================================== */
+  // khung nho de nhap pin, bat tat
   function buildUI() {
     if (document.getElementById("fbenc-panel")) return;
     const box = document.createElement("div");
@@ -198,10 +198,10 @@
       +   '<span id="fbenc-toggle" style="color:#9aa3b2;font-size:15px;line-height:1">▾</span>'
       + '</div>'
       + '<div id="fbenc-body" style="padding:0 12px 12px;width:230px">'
-      +   '<label style="display:flex;gap:7px;align-items:center;margin-bottom:8px;cursor:pointer"><input id="fbenc-enabled" type="checkbox"> <span>Bật mã hóa/giải mã</span></label>'
-      +   '<input id="fbenc-pin" type="password" placeholder="Nhập PIN chung" style="width:100%;box-sizing:border-box;background:#0f1218;border:1px solid #2b303b;border-radius:6px;color:#e6e8ee;padding:7px">'
+      +   '<label style="display:flex;gap:7px;align-items:center;margin-bottom:8px;cursor:pointer"><input id="fbenc-enabled" type="checkbox"> <span>Bat ma hoa/giai ma</span></label>'
+      +   '<input id="fbenc-pin" type="password" placeholder="Nhap PIN chung" style="width:100%;box-sizing:border-box;background:#0f1218;border:1px solid #2b303b;border-radius:6px;color:#e6e8ee;padding:7px">'
       +   '<div id="fbenc-status" style="margin-top:7px;color:#9aa3b2;font-size:12px"></div>'
-      +   '<div style="margin-top:7px;color:#9aa3b2;font-size:11.5px;line-height:1.4">Gõ tin với phần bí mật trong <b>#...#</b>. Để trống PIN = chỉ giấu, không mã hóa.</div>'
+      +   '<div style="margin-top:7px;color:#9aa3b2;font-size:11.5px;line-height:1.4">Go tin voi phan bi mat trong <b>#...#</b>. De trong PIN = chi giau, khong ma hoa.</div>'
       + '</div>';
     document.body.appendChild(box);
 
@@ -213,7 +213,7 @@
     const pin = box.querySelector("#fbenc-pin");
     const status = box.querySelector("#fbenc-status");
 
-    // Thu gọn / mở lại, nhớ trạng thái trong phiên
+    // thu gon / mo lai
     let collapsed = false;
     try { collapsed = sessionStorage.getItem("fbenc_collapsed") === "1"; } catch {}
     function applyCollapsed() {
@@ -227,11 +227,11 @@
       try { sessionStorage.setItem("fbenc_collapsed", collapsed ? "1" : "0"); } catch {}
       applyCollapsed();
     });
-    bodyEl.addEventListener("click", e => e.stopPropagation()); // bấm trong thân không làm thu gọn
+    bodyEl.addEventListener("click", e => e.stopPropagation());
 
     chk.checked = state.enabled;
     pin.value = state.pin || "";
-    const refresh = () => { status.textContent = (state.enabled ? "Đang bật" : "Đang tắt") + " · PIN: " + (state.pin ? "đã đặt" : "trống (chỉ giấu)"); };
+    const refresh = () => { status.textContent = (state.enabled ? "Dang bat" : "Dang tat") + " · PIN: " + (state.pin ? "da dat" : "trong (chi giau)"); };
     refresh();
     chk.addEventListener("change", () => { setEnabled(chk.checked); refresh(); });
     pin.addEventListener("input", () => { setPin(pin.value.trim()); refresh(); });
