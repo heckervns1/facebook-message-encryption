@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test lõi giấu tin - Unicode tag</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --border:#272b35; --text:#e6e8ee;
+    --muted:#9aa3b2; --accent:#4f8cff; --ok:#39d98a; --bad:#ff6b6b; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;padding:24px}
+  .wrap{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+  h1{font-size:20px;margin:0}
+  p.sub{color:var(--muted);margin:0 0 4px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px}
+  .card h2{font-size:15px;margin:0 0 12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  input,textarea{width:100%;background:#0f1218;border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font:inherit}
+  textarea{min-height:64px;resize:vertical;font-family:var(--mono);font-size:13px}
+  .row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .row > div{flex:1;min-width:140px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+  button:active{transform:translateY(1px)}
+  .out{margin-top:10px;font-family:var(--mono);font-size:13px;word-break:break-all;white-space:pre-wrap;color:var(--muted)}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+  .pass{background:rgba(57,217,138,.15);color:var(--ok)}
+  .fail{background:rgba(255,107,107,.15);color:var(--bad)}
+  .test{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--border);font-size:14px}
+  .test:last-child{border-bottom:0}
+  .test .name{flex:1}
+  code{background:#0f1218;padding:1px 5px;border-radius:4px;font-size:12px}
+  .hint{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Test lõi giấu tin</h1>
+    <p class="sub">Giấu chuỗi bằng ký tự Unicode khối Tags (vô hình). Mỗi byte UTF-8 thành 2 ký tự tag, bọc giữa mốc đầu <code>U+200C</code> và mốc cuối <code>U+E007F</code>.</p>
+  </div>
+
+  <div class="card">
+    <h2>Giấu tin vào tin mồi</h2>
+    <label>Tin mồi (ai cũng thấy)</label>
+    <input id="carrier" value="ok mai gặp nhé">
+    <label>Nội dung cần giấu</label>
+    <input id="secret" value="điểm hẹn: quán cũ, 7h tối 🤫">
+    <div class="row">
+      <button id="btnHide">Giấu</button>
+      <button class="ghost" id="btnCopy">Copy kết quả</button>
+    </div>
+    <label>Kết quả (trông như tin mồi, nhưng có chứa đoạn ẩn)</label>
+    <div class="out" id="hideOut"></div>
+    <p class="hint" id="meta"></p>
+  </div>
+
+  <div class="card">
+    <h2>Trích tin ẩn</h2>
+    <label>Dán tin có chứa đoạn ẩn</label>
+    <textarea id="reveal" placeholder="Dán vào đây để trích nội dung ẩn"></textarea>
+    <div class="row"><button id="btnReveal">Trích</button></div>
+    <div class="out" id="revealOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>Self-test</h2>
+    <div class="row"><button class="ghost" id="btnTest">Chạy test</button></div>
+    <div id="testOut" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   LÕI GIẤU TIN  (sẽ bê vào src/stego.js khi dựng extension)
+   ========================================================================= */
+const START = 0x200C;      // ZWNJ, mốc bắt đầu
+const END   = 0xE007F;     // cancel tag, mốc kết thúc
+const ALPHABET = Array.from({length:16}, (_,i)=> 0xE0041 + i); // 16 ký tự tag = 1 nibble hex
+const ALPHABET_MAP = Object.fromEntries(ALPHABET.map((cp,i)=>[cp,i]));
+const S = String.fromCodePoint(START), E = String.fromCodePoint(END);
+const tagChar = n => String.fromCodePoint(ALPHABET[n]);
+const te = new TextEncoder(), td = new TextDecoder();
+
+// Chuỗi -> đoạn ký tự ẩn (mỗi byte UTF-8 = 2 ký tự tag)
+function encode(str){
+  const bytes = te.encode(str);
+  let out = S;
+  for (const b of bytes) out += tagChar(b >> 4) + tagChar(b & 15);
+  return out + E;
+}
+// Lấy đoạn giữa hai mốc nếu có
+function extractPayload(s){
+  const si = s.indexOf(S); if (si < 0) return null;
+  const ei = s.indexOf(E, si + 1); if (ei < 0) return null;
+  return s.slice(si + 1, ei);
+}
+// Trích chuỗi gốc, hoặc null nếu không có / hỏng
+function decode(s){
+  const p = extractPayload(s); if (p === null) return null;
+  const cps = [...p].map(ch => ALPHABET_MAP[ch.codePointAt(0)]);
+  if (cps.some(v => v === undefined) || cps.length % 2 !== 0) return null;
+  const bytes = new Uint8Array(cps.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = (cps[2*i] << 4) | cps[2*i+1];
+  try { return td.decode(bytes); } catch { return null; }
+}
+function hasHidden(s){ return extractPayload(s) !== null; }
+// Phần người thường nhìn thấy (bỏ mọi ký tự ẩn)
+function visibleText(s){
+  return [...s].filter(ch => {
+    const c = ch.codePointAt(0);
+    return !(c === START || (c >= 0xE0000 && c <= 0xE007F));
+  }).join("");
+}
+
+/* =========================================================================
+   GIAO DIỆN + SELF-TEST
+   ========================================================================= */
+const $ = id => document.getElementById(id);
+let lastResult = "";
+
+$("btnHide").onclick = () => {
+  const carrier = $("carrier").value;
+  const hidden = encode($("secret").value);
+  lastResult = carrier + " " + hidden;
+  $("hideOut").textContent = lastResult;
+  $("meta").textContent =
+    `Độ dài hiển thị: ${visibleText(lastResult).length} ký tự. `
+    + `Độ dài thật (gồm ẩn): ${[...lastResult].length} ký tự. `
+    + `Người thường thấy: "${visibleText(lastResult)}"`;
+  $("reveal").value = lastResult;
+};
+$("btnCopy").onclick = async () => {
+  if (!lastResult) return;
+  try { await navigator.clipboard.writeText(lastResult); $("btnCopy").textContent = "Đã copy"; setTimeout(()=>$("btnCopy").textContent="Copy kết quả",1200);}catch{}
+};
+$("btnReveal").onclick = () => {
+  const r = decode($("reveal").value);
+  $("revealOut").textContent = r === null ? "Không tìm thấy đoạn ẩn hợp lệ." : "Nội dung ẩn: " + r;
+};
+
+$("btnTest").onclick = () => {
+  const box = $("testOut"); box.innerHTML = "";
+  const R = []; const add = (name, pass, note="") => R.push({name, pass, note});
+
+  const cases = ["hello", "Xin chào thế giới 🌏, cà phê sữa đá", "", "a".repeat(2000), "ENC1:aGVsbG8=+/"];
+  for (const c of cases) add("Roundtrip (dài " + [...c].length + ")", decode(encode(c)) === c);
+
+  const carrier = "ok mai gặp nhé " + encode("bí mật 123") + " heh";
+  add("Decode trong tin mồi", decode(carrier) === "bí mật 123");
+  add("Người thường thấy sạch", visibleText(carrier) === "ok mai gặp nhé  heh");
+  add("hasHidden = true khi có", hasHidden(carrier) === true);
+  add("hasHidden = false khi không", hasHidden("tin thường") === false);
+  add("Decode tin thường trả null", decode("tin thường") === null);
+  add("Phần ẩn hoàn toàn vô hình", visibleText(encode("secret")) === "");
+
+  for (const r of R){
+    const el = document.createElement("div"); el.className = "test";
+    el.innerHTML = `<span class="pill ${r.pass?'pass':'fail'}">${r.pass?'PASS':'FAIL'}</span>`
+      + `<span class="name">${r.name}</span>`
+      + (r.note?`<span style="color:var(--muted);font-size:12px">${r.note}</span>`:``);
+    box.appendChild(el);
+  }
+  const passed = R.filter(r=>r.pass).length;
+  const sum = document.createElement("div"); sum.style.marginTop="12px";
+  sum.innerHTML = `<b>${passed}/${R.length}</b> test đạt.`;
+  box.appendChild(sum);
+};
+</script>
+</body>
+</html>
