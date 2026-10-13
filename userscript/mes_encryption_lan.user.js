@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mes_encryption_lan
 // @namespace    https://github.com/truongdoquocanh26122006-sys/facebook-message-encryption
-// @version      0.1.0
+// @version      0.1.1
 // @description  Mã hóa + giấu tin nhắn Facebook Messenger. Gõ #bí mật# để mã hóa, người có cùng PIN và userscript mới đọc được.
 // @author       Qa
 // @match        https://*.facebook.com/*
@@ -190,20 +190,45 @@
     if (document.getElementById("fbenc-panel")) return;
     const box = document.createElement("div");
     box.id = "fbenc-panel";
-    box.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483647;background:#171a21;color:#e6e8ee;border:1px solid #2b303b;border-radius:10px;padding:10px 12px;font:13px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);width:230px";
+    box.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:2147483647;background:#171a21;color:#e6e8ee;border:1px solid #2b303b;border-radius:10px;font:13px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);overflow:hidden";
     box.innerHTML =
-      '<div style="font-weight:600;margin-bottom:8px">🔒 mes_encryption_lan</div>'
-      + '<label style="display:flex;gap:7px;align-items:center;margin-bottom:8px;cursor:pointer">'
-      + '<input id="fbenc-enabled" type="checkbox"> <span>Bật mã hóa/giải mã</span></label>'
-      + '<input id="fbenc-pin" type="password" placeholder="Nhập PIN chung" '
-      + 'style="width:100%;box-sizing:border-box;background:#0f1218;border:1px solid #2b303b;border-radius:6px;color:#e6e8ee;padding:7px">'
-      + '<div id="fbenc-status" style="margin-top:7px;color:#9aa3b2;font-size:12px"></div>'
-      + '<div style="margin-top:7px;color:#9aa3b2;font-size:11.5px;line-height:1.4">Gõ tin với phần bí mật trong <b>#...#</b>. Để trống PIN = chỉ giấu, không mã hóa.</div>';
+        '<div id="fbenc-head" style="display:flex;align-items:center;gap:8px;padding:9px 11px;cursor:pointer;user-select:none">'
+      +   '<span>🔒</span>'
+      +   '<span id="fbenc-title" style="font-weight:600;flex:1;white-space:nowrap">mes_encryption_lan</span>'
+      +   '<span id="fbenc-toggle" style="color:#9aa3b2;font-size:15px;line-height:1">▾</span>'
+      + '</div>'
+      + '<div id="fbenc-body" style="padding:0 12px 12px;width:230px">'
+      +   '<label style="display:flex;gap:7px;align-items:center;margin-bottom:8px;cursor:pointer"><input id="fbenc-enabled" type="checkbox"> <span>Bật mã hóa/giải mã</span></label>'
+      +   '<input id="fbenc-pin" type="password" placeholder="Nhập PIN chung" style="width:100%;box-sizing:border-box;background:#0f1218;border:1px solid #2b303b;border-radius:6px;color:#e6e8ee;padding:7px">'
+      +   '<div id="fbenc-status" style="margin-top:7px;color:#9aa3b2;font-size:12px"></div>'
+      +   '<div style="margin-top:7px;color:#9aa3b2;font-size:11.5px;line-height:1.4">Gõ tin với phần bí mật trong <b>#...#</b>. Để trống PIN = chỉ giấu, không mã hóa.</div>'
+      + '</div>';
     document.body.appendChild(box);
 
+    const head = box.querySelector("#fbenc-head");
+    const title = box.querySelector("#fbenc-title");
+    const bodyEl = box.querySelector("#fbenc-body");
+    const toggle = box.querySelector("#fbenc-toggle");
     const chk = box.querySelector("#fbenc-enabled");
     const pin = box.querySelector("#fbenc-pin");
     const status = box.querySelector("#fbenc-status");
+
+    // Thu gọn / mở lại, nhớ trạng thái trong phiên
+    let collapsed = false;
+    try { collapsed = sessionStorage.getItem("fbenc_collapsed") === "1"; } catch {}
+    function applyCollapsed() {
+      bodyEl.style.display = collapsed ? "none" : "block";
+      title.style.display = collapsed ? "none" : "block";
+      toggle.textContent = collapsed ? "▸" : "▾";
+    }
+    applyCollapsed();
+    head.addEventListener("click", () => {
+      collapsed = !collapsed;
+      try { sessionStorage.setItem("fbenc_collapsed", collapsed ? "1" : "0"); } catch {}
+      applyCollapsed();
+    });
+    bodyEl.addEventListener("click", e => e.stopPropagation()); // bấm trong thân không làm thu gọn
+
     chk.checked = state.enabled;
     pin.value = state.pin || "";
     const refresh = () => { status.textContent = (state.enabled ? "Đang bật" : "Đang tắt") + " · PIN: " + (state.pin ? "đã đặt" : "trống (chỉ giấu)"); };
