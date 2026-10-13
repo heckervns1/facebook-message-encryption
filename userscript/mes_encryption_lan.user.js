@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mes_encryption_lan
 // @namespace    https://github.com/truongdoquocanh26122006-sys/facebook-message-encryption
-// @version      0.1.1
+// @version      0.1.2
 // @description  Mã hóa và giấu tin nhắn Facebook Messenger, gõ #bí mật# để mã hóa
 // @author       Qa
 // @match        https://*.facebook.com/*
@@ -198,10 +198,10 @@
       +   '<span id="fbenc-toggle" style="color:#9aa3b2;font-size:15px;line-height:1">▾</span>'
       + '</div>'
       + '<div id="fbenc-body" style="padding:0 12px 12px;width:230px">'
-      +   '<label style="display:flex;gap:7px;align-items:center;margin-bottom:8px;cursor:pointer"><input id="fbenc-enabled" type="checkbox"> <span>Bat ma hoa/giai ma</span></label>'
-      +   '<input id="fbenc-pin" type="password" placeholder="Nhap PIN chung" style="width:100%;box-sizing:border-box;background:#0f1218;border:1px solid #2b303b;border-radius:6px;color:#e6e8ee;padding:7px">'
+      +   '<label style="display:flex;gap:7px;align-items:center;margin-bottom:8px;cursor:pointer"><input id="fbenc-enabled" type="checkbox"> <span>Bật mã hóa/giải mã</span></label>'
+      +   '<input id="fbenc-pin" type="password" placeholder="Nhập PIN chung" style="width:100%;box-sizing:border-box;background:#0f1218;border:1px solid #2b303b;border-radius:6px;color:#e6e8ee;padding:7px">'
       +   '<div id="fbenc-status" style="margin-top:7px;color:#9aa3b2;font-size:12px"></div>'
-      +   '<div style="margin-top:7px;color:#9aa3b2;font-size:11.5px;line-height:1.4">Go tin voi phan bi mat trong <b>#...#</b>. De trong PIN = chi giau, khong ma hoa.</div>'
+      +   '<div style="margin-top:7px;color:#9aa3b2;font-size:11.5px;line-height:1.4">Gõ tin với phần bí mật trong <b>#...#</b>. Để trống PIN = chỉ giấu, không mã hóa.</div>'
       + '</div>';
     document.body.appendChild(box);
 
@@ -231,7 +231,7 @@
 
     chk.checked = state.enabled;
     pin.value = state.pin || "";
-    const refresh = () => { status.textContent = (state.enabled ? "Dang bat" : "Dang tat") + " · PIN: " + (state.pin ? "da dat" : "trong (chi giau)"); };
+    const refresh = () => { status.textContent = (state.enabled ? "Đang bật" : "Đang tắt") + " · PIN: " + (state.pin ? "đã đặt" : "trống (chỉ giấu)"); };
     refresh();
     chk.addEventListener("change", () => { setEnabled(chk.checked); refresh(); });
     pin.addEventListener("input", () => { setPin(pin.value.trim()); refresh(); });
