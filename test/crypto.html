@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test lõi crypto - AES-GCM + PBKDF2</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --border:#272b35; --text:#e6e8ee;
+    --muted:#9aa3b2; --accent:#4f8cff; --ok:#39d98a; --bad:#ff6b6b; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;padding:24px}
+  .wrap{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+  h1{font-size:20px;margin:0}
+  p.sub{color:var(--muted);margin:0 0 4px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px}
+  .card h2{font-size:15px;margin:0 0 12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  input,textarea{width:100%;background:#0f1218;border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font:inherit}
+  textarea{min-height:70px;resize:vertical;font-family:var(--mono);font-size:13px}
+  .row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .row > div{flex:1;min-width:140px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+  button:active{transform:translateY(1px)}
+  .out{margin-top:10px;font-family:var(--mono);font-size:13px;word-break:break-all;white-space:pre-wrap;color:var(--muted)}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+  .pass{background:rgba(57,217,138,.15);color:var(--ok)}
+  .fail{background:rgba(255,107,107,.15);color:var(--bad)}
+  .test{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--border);font-size:14px}
+  .test:last-child{border-bottom:0}
+  .test .name{flex:1}
+  code{background:#0f1218;padding:1px 5px;border-radius:4px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Test lõi crypto</h1>
+    <p class="sub">AES-GCM 256-bit, khóa dẫn xuất từ PIN bằng PBKDF2-SHA256. Định dạng payload: <code>ENC1:</code> + base64(salt·iv·ciphertext).</p>
+  </div>
+
+  <div class="card">
+    <h2>Mã hóa</h2>
+    <label>Nội dung</label>
+    <textarea id="encMsg">Xin chào, đây là tin bí mật 🤫</textarea>
+    <div class="row">
+      <div>
+        <label>PIN / mật khẩu</label>
+        <input id="encPin" value="1234">
+      </div>
+      <button id="btnEnc">Mã hóa</button>
+    </div>
+    <div class="out" id="encOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>Giải mã</h2>
+    <label>Payload (chuỗi đã mã hóa)</label>
+    <textarea id="decMsg" placeholder="Dán chuỗi ENC1:... vào đây"></textarea>
+    <div class="row">
+      <div>
+        <label>PIN / mật khẩu</label>
+        <input id="decPin" value="1234">
+      </div>
+      <button id="btnDec">Giải mã</button>
+    </div>
+    <div class="out" id="decOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>Self-test</h2>
+    <div class="row">
+      <button class="ghost" id="btnTest">Chạy test</button>
+    </div>
+    <div id="testOut" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   LÕI CRYPTO  (phần này sẽ bê thẳng vào src/crypto.js khi dựng extension)
+   ========================================================================= */
+const PBKDF2_ITERATIONS = 150000;
+const SALT_LEN = 16;      // byte
+const IV_LEN   = 12;      // byte, AES-GCM khuyến nghị 12
+const MARKER   = "ENC1:"; // tiền tố + version, đổi thuật toán sau này thì tăng số
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+// Uint8Array <-> base64 cho dữ liệu nhị phân
+function bytesToB64(bytes){
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk){
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+function b64ToBytes(b64){
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// Dẫn xuất khóa AES-GCM 256-bit từ pin và salt
+async function deriveKey(pin, salt){
+  const base = await crypto.subtle.importKey(
+    "raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    { name:"PBKDF2", salt, iterations:PBKDF2_ITERATIONS, hash:"SHA-256" },
+    base,
+    { name:"AES-GCM", length:256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+// Trả về chuỗi MARKER + base64(salt || iv || ciphertext)
+async function encrypt(plaintext, pin){
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+  const iv   = crypto.getRandomValues(new Uint8Array(IV_LEN));
+  const key  = await deriveKey(pin, salt);
+  const ct   = new Uint8Array(
+    await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, enc.encode(plaintext))
+  );
+  const out = new Uint8Array(SALT_LEN + IV_LEN + ct.length);
+  out.set(salt, 0);
+  out.set(iv, SALT_LEN);
+  out.set(ct, SALT_LEN + IV_LEN);
+  return MARKER + bytesToB64(out);
+}
+
+// Trả về bản rõ, hoặc null nếu sai PIN / dữ liệu hỏng / không đúng định dạng
+async function decrypt(payload, pin){
+  try{
+    if (typeof payload !== "string" || !payload.startsWith(MARKER)) return null;
+    const data = b64ToBytes(payload.slice(MARKER.length));
+    if (data.length < SALT_LEN + IV_LEN + 1) return null;
+    const salt = data.slice(0, SALT_LEN);
+    const iv   = data.slice(SALT_LEN, SALT_LEN + IV_LEN);
+    const ct   = data.slice(SALT_LEN + IV_LEN);
+    const key  = await deriveKey(pin, salt);
+    const pt   = await crypto.subtle.decrypt({ name:"AES-GCM", iv }, key, ct);
+    return dec.decode(pt);
+  } catch(e){
+    return null; // AES-GCM tự ném lỗi khi sai khóa hoặc ciphertext bị sửa
+  }
+}
+
+function isEncrypted(s){ return typeof s === "string" && s.startsWith(MARKER); }
+
+/* =========================================================================
+   GIAO DIỆN + SELF-TEST  (chỉ phục vụ trang test, không cần cho extension)
+   ========================================================================= */
+const $ = id => document.getElementById(id);
+
+$("btnEnc").onclick = async () => {
+  try{
+    const payload = await encrypt($("encMsg").value, $("encPin").value);
+    $("encOut").textContent = payload;
+    $("decMsg").value = payload; // tiện tay đẩy sang ô giải mã
+  }catch(e){ $("encOut").textContent = "Lỗi: " + e.message; }
+};
+
+$("btnDec").onclick = async () => {
+  const r = await decrypt($("decMsg").value.trim(), $("decPin").value);
+  $("decOut").textContent = r === null
+    ? "Giải mã thất bại (sai PIN, sai định dạng, hoặc dữ liệu hỏng)."
+    : "Bản rõ: " + r;
+};
+
+$("btnTest").onclick = async () => {
+  const box = $("testOut");
+  box.innerHTML = "";
+  const results = [];
+  const add = (name, pass, note="") => results.push({name, pass, note});
+
+  // 1. Roundtrip với tiếng Việt và emoji
+  const msg = "Xin chào thế giới 🌏, cà phê sữa đá.";
+  const p1 = await encrypt(msg, "pin-abc");
+  add("Roundtrip (tiếng Việt + emoji)", (await decrypt(p1, "pin-abc")) === msg);
+
+  // 2. Sai PIN trả về null
+  add("Sai PIN trả về null", (await decrypt(p1, "pin-sai")) === null);
+
+  // 3. Hai lần mã cùng nội dung ra payload khác nhau (salt + iv ngẫu nhiên)
+  const a = await encrypt(msg, "pin-abc");
+  const b = await encrypt(msg, "pin-abc");
+  add("Hai lần mã khác nhau", a !== b, "nhưng cùng giải ra bản gốc");
+  add("...cả hai vẫn giải đúng", (await decrypt(a,"pin-abc"))===msg && (await decrypt(b,"pin-abc"))===msg);
+
+  // 4. Ciphertext bị sửa -> null (tính toàn vẹn của GCM)
+  let tampered = p1.slice(0, -2) + (p1.slice(-2)==="AA" ? "BB" : "AA");
+  add("Phát hiện dữ liệu bị sửa", (await decrypt(tampered, "pin-abc")) === null);
+
+  // 5. Chuỗi rỗng và chuỗi dài
+  const empty = await encrypt("", "k");
+  add("Chuỗi rỗng", (await decrypt(empty, "k")) === "");
+  const long = "a".repeat(5000);
+  add("Chuỗi dài 5000 ký tự", (await decrypt(await encrypt(long,"k"), "k")) === long);
+
+  // 6. Không đúng định dạng
+  add("Chuỗi không có marker", (await decrypt("xin chao", "k")) === null);
+
+  for (const r of results){
+    const el = document.createElement("div");
+    el.className = "test";
+    el.innerHTML = `<span class="pill ${r.pass?'pass':'fail'}">${r.pass?'PASS':'FAIL'}</span>`
+      + `<span class="name">${r.name}</span>`
+      + (r.note?`<span style="color:var(--muted);font-size:12px">${r.note}</span>`:``);
+    box.appendChild(el);
+  }
+  const passed = results.filter(r=>r.pass).length;
+  const sum = document.createElement("div");
+  sum.style.marginTop = "12px";
+  sum.innerHTML = `<b>${passed}/${results.length}</b> test đạt.`;
+  box.appendChild(sum);
+};
+</script>
+</body>
+</html>
