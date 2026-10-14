@@ -1,0 +1,239 @@
+<title>Giải mã tin nhắn</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Tool giải mã companion cho mes_encryption_lan. Layout: một cột, PIN dùng chung trên cùng, hai thẻ việc. */
+  :root {
+    --bg: #f4f6f8;
+    --surface: #ffffff;
+    --border: #d9dee4;
+    --fg: #1a1f24;
+    --muted: #697785;
+    --accent: #0e7c74;
+    --accent-fg: #ffffff;
+    --ok: #16895a;
+    --bad: #c23b4b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1216; --surface: #171c22; --border: #2a323b;
+      --fg: #e7ecf1; --muted: #9aa7b4; --accent: #2bb3a6; --accent-fg: #06201d;
+      --ok: #45d08a; --bad: #ff7082; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1216; --surface: #171c22; --border: #2a323b;
+    --fg: #e7ecf1; --muted: #9aa7b4; --accent: #2bb3a6; --accent-fg: #06201d;
+    --ok: #45d08a; --bad: #ff7082; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.5; }
+  .wrap {
+    max-width: 560px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 48px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  header h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .card h2 { font-size: 0.8rem; margin: 0; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 650; }
+  label { font-size: 0.85rem; color: var(--muted); display: block; margin-bottom: 4px; }
+  input, textarea {
+    width: 100%; box-sizing: border-box; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 9px; color: var(--fg);
+    padding: 11px 12px; font: inherit; min-width: 0;
+  }
+  textarea { min-height: 84px; resize: vertical; font-family: var(--mono); font-size: 0.85rem; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+  button {
+    background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 9px;
+    padding: 11px 16px; font: inherit; font-weight: 650; cursor: pointer;
+  }
+  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--fg); font-weight: 550; }
+  button:active { transform: translateY(1px); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row button { flex: 0 0 auto; }
+  .out {
+    font-family: var(--mono); font-size: 0.9rem; white-space: pre-wrap; word-break: break-word;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 11px 12px; min-height: 1.2em;
+  }
+  .out.empty { color: var(--muted); }
+  .out.good { border-color: var(--ok); }
+  .out.bad { color: var(--bad); border-color: var(--bad); }
+  .note { font-size: 0.8rem; color: var(--muted); }
+  .hint b { color: var(--fg); }
+  footer { color: var(--muted); font-size: 0.78rem; text-align: center; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Giải mã tin nhắn</h1>
+    <p>Dán tin nhận được và nhập PIN để đọc nội dung ẩn. Dùng chung khóa với userscript mes_encryption_lan.</p>
+  </header>
+
+  <div class="card">
+    <label for="pin">PIN chung</label>
+    <input id="pin" type="password" inputmode="numeric" placeholder="Ví dụ: 1234" autocomplete="off">
+    <p class="note">PIN phải trùng với người gửi. Để trống nếu tin chỉ giấu, không mã hóa.</p>
+  </div>
+
+  <div class="card">
+    <h2>Giải mã tin nhận được</h2>
+    <div>
+      <label for="recv">Tin nhận được</label>
+      <textarea id="recv" placeholder="Dán cả tin vào đây (gồm cả phần ẩn)"></textarea>
+    </div>
+    <div class="row">
+      <button id="btnDecode">Giải mã</button>
+    </div>
+    <div id="decOut" class="out empty">Kết quả sẽ hiện ở đây.</div>
+  </div>
+
+  <div class="card">
+    <h2>Tạo tin để gửi</h2>
+    <div>
+      <label for="carrier">Tin mồi (tùy chọn, mọi người thấy)</label>
+      <input id="carrier" placeholder="Ví dụ: ok mai gặp nhé">
+    </div>
+    <div>
+      <label for="secret">Nội dung bí mật</label>
+      <input id="secret" placeholder="Phần chỉ người có PIN đọc được">
+    </div>
+    <div class="row">
+      <button id="btnEncode">Tạo tin mã hóa</button>
+      <button id="btnCopy" class="ghost" hidden>Copy</button>
+    </div>
+    <div id="encOut" class="out empty">Chuỗi để copy sẽ hiện ở đây.</div>
+    <p class="note hint">Chuỗi tạo ra trông như tin mồi nhưng chứa phần ẩn. Copy rồi dán vào Messenger. Lưu ý: một số nơi khi dán có thể hiện ký tự lạ hoặc lọc mất phần ẩn.</p>
+  </div>
+
+  <footer>Mọi xử lý diễn ra ngay trên máy bạn, không gửi gì lên mạng.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tweetnacl/1.0.3/nacl.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-sha256/0.11.0/sha256.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  const ready = typeof nacl !== "undefined" && typeof sha256 !== "undefined";
+
+  const PBKDF2_ITER = 20000, SALT_LEN = 16, NONCE_LEN = 24, ENC_MARKER = "ENC:", RAW_MARKER = "RAW:";
+  const te = new TextEncoder(), td = new TextDecoder();
+
+  function hmacArr(k, m) { return sha256.hmac.create(k).update(m).array(); }
+  function pbkdf2(pass, salt, iter, dk) {
+    const int1 = new Uint8Array(salt.length + 4);
+    int1.set(salt, 0); int1[salt.length + 3] = 1;
+    let u = hmacArr(pass, int1), t = u.slice();
+    for (let i = 1; i < iter; i++) { u = hmacArr(pass, u); for (let j = 0; j < 32; j++) t[j] ^= u[j]; }
+    return new Uint8Array(t.slice(0, dk));
+  }
+  const toB64 = b => { let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
+  const fromB64 = s => { const bin = atob(s), o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; };
+
+  function encrypt(pt, pin) {
+    const salt = nacl.randomBytes(SALT_LEN), key = pbkdf2(te.encode(pin), salt, PBKDF2_ITER, 32);
+    const nonce = nacl.randomBytes(NONCE_LEN), box = nacl.secretbox(te.encode(pt), nonce, key);
+    const out = new Uint8Array(SALT_LEN + NONCE_LEN + box.length);
+    out.set(salt, 0); out.set(nonce, SALT_LEN); out.set(box, SALT_LEN + NONCE_LEN);
+    return ENC_MARKER + toB64(out);
+  }
+  function decrypt(p, pin) {
+    try {
+      if (!p.startsWith(ENC_MARKER)) return null;
+      const d = fromB64(p.slice(ENC_MARKER.length));
+      if (d.length < SALT_LEN + NONCE_LEN + 1) return null;
+      const salt = d.slice(0, SALT_LEN), nonce = d.slice(SALT_LEN, SALT_LEN + NONCE_LEN), box = d.slice(SALT_LEN + NONCE_LEN);
+      const key = pbkdf2(te.encode(pin), salt, PBKDF2_ITER, 32);
+      const m = nacl.secretbox.open(box, nonce, key);
+      return m ? td.decode(m) : null;
+    } catch { return null; }
+  }
+
+  // stego giống userscript
+  const PS = "‌", PE = "\u{e0061}";
+  const CHARS = ["\u{e0062}","\u{e0063}","\u{e0064}","\u{e0065}","\u{e0066}","\u{e0067}","\u{e0068}","\u{e0069}","\u{e006a}","\u{e006b}","\u{e006c}","\u{e006d}","\u{e006e}","\u{e006f}","\u{e0070}","\u{e0071}","\u{e0072}","\u{e0073}","\u{e0074}","\u{e0075}","\u{e0076}","\u{e0077}","\u{e0078}","\u{e0079}","\u{e007a}","\u{e007f}"];
+  const CMAP = CHARS.reduce((c, v, i) => (c[v] = i, c), {});
+  const lenCalc = (b, n) => { let L = 0, c = 1; while (c < n) { c *= b; L++; } return L; };
+  const BASE = CHARS.length, LEN = lenCalc(BASE, 1114112);
+  const charConvert = ch => { let cc = ch.codePointAt(0), a = []; while (cc > 0) { a.push(cc % BASE); cc = ~~(cc / BASE); } while (a.length < LEN) a.push(0); return a.reverse(); };
+  const encode = s => PS + [...s].map(charConvert).map(a => a.reduce((x, d) => x + CHARS[d], "")).join("") + PE;
+  const encPat = new RegExp(`${PS}([${CHARS.join("")}]+?)${PE}`, "u");
+  function decode(s) {
+    const m = encPat.exec(s); if (!m) return null;
+    let cur = [], res = "";
+    for (const c of [...m[1]]) {
+      cur.push(CMAP[c]);
+      if (cur.length >= LEN) { cur = cur.reverse(); let cc = 0, mul = 1; for (const d of cur) { cc += d * mul; mul *= BASE; } res += String.fromCodePoint(cc); cur = []; }
+    }
+    return res;
+  }
+  const hasHidden = s => encPat.test(s);
+
+  function reveal(text, pin) {
+    if (!hasHidden(text)) return { ok: false, msg: "Không tìm thấy phần ẩn trong đoạn này." };
+    const payload = decode(text);
+    if (payload === null) return { ok: false, msg: "Không đọc được phần ẩn." };
+    if (payload.startsWith(ENC_MARKER)) {
+      if (!pin) return { ok: false, msg: "Tin này đã mã hóa, cần nhập PIN." };
+      const s = decrypt(payload, pin);
+      return s === null ? { ok: false, msg: "Sai PIN hoặc dữ liệu bị hỏng." } : { ok: true, text: s };
+    }
+    if (payload.startsWith(RAW_MARKER)) return { ok: true, text: payload.slice(RAW_MARKER.length) };
+    return { ok: true, text: payload };
+  }
+
+  const $ = id => document.getElementById(id);
+  const pin = $("pin"), recv = $("recv"), decOut = $("decOut");
+  const carrier = $("carrier"), secret = $("secret"), encOut = $("encOut"), btnCopy = $("btnCopy");
+  let lastEnc = "";
+
+  function setOut(el, cls, txt) { el.className = "out " + cls; el.textContent = txt; }
+
+  if (!ready) {
+    setOut(decOut, "bad", "Không tải được thư viện mã hóa. Kiểm tra mạng rồi tải lại trang.");
+  }
+
+  $("btnDecode").addEventListener("click", () => {
+    if (!ready) return;
+    const text = recv.value;
+    if (!text.trim()) { setOut(decOut, "empty", "Dán tin vào ô trên đã."); return; }
+    const r = reveal(text, pin.value.trim());
+    if (r.ok) setOut(decOut, "good", r.text);
+    else setOut(decOut, "bad", r.msg);
+  });
+
+  $("btnEncode").addEventListener("click", () => {
+    if (!ready) return;
+    const sec = secret.value;
+    if (!sec) { setOut(encOut, "empty", "Nhập nội dung bí mật đã."); btnCopy.hidden = true; return; }
+    const p = pin.value.trim();
+    const payload = p ? encrypt(sec, p) : RAW_MARKER + sec;
+    const car = carrier.value.trim();
+    lastEnc = (car ? car + " " : "") + encode(payload);
+    setOut(encOut, "good", lastEnc);
+    encOut.textContent = (car ? car + " " : "") + "[phần ẩn vô hình, dài " + (encode(payload).length) + " ký tự]";
+    btnCopy.hidden = false;
+  });
+
+  btnCopy.addEventListener("click", async () => {
+    if (!lastEnc) return;
+    try {
+      await navigator.clipboard.writeText(lastEnc);
+      btnCopy.textContent = "Đã copy";
+      setTimeout(() => btnCopy.textContent = "Copy", 1200);
+    } catch {
+      // fallback: đưa vào ô ẩn rồi chọn
+      const ta = document.createElement("textarea");
+      ta.value = lastEnc; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      try { document.execCommand("copy"); btnCopy.textContent = "Đã copy"; setTimeout(() => btnCopy.textContent = "Copy", 1200); }
+      catch { btnCopy.textContent = "Copy lỗi"; }
+      ta.remove();
+    }
+  });
+})();
+</script>
