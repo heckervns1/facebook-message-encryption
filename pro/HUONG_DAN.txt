@@ -41,9 +41,6 @@ Bước 3: Thêm script
    Cách 2: bấm icon Tampermonkey, chọn "Create a new script",
            xóa hết nội dung mẫu, dán toàn bộ nội dung file vào, lưu Cmd+S.
 
-Bước 4: Tắt tool cũ nếu có
-   Nếu đang cài extension "Invisible Message for Facebook", hãy tắt nó đi,
-   hai cái cùng chạy sẽ xung đột.
 
 
 4. CÁCH DÙNG
@@ -84,6 +81,3 @@ Không gửi PIN qua chính Messenger.
    Không dán tay. Cứ gõ #...# bình thường, tool tự xử lý lúc gửi.
 
 
-===================================================
- Dự án: facebook-message-encryption
-===================================================

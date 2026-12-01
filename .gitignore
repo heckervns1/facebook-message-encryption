@@ -1,5 +1,6 @@
 # Thư mục chứa extension tham khảo đã bóc ra, không đưa lên repo
 _invisible_ext/
+Claude outputs/
 
 # Phụ thuộc và build
 node_modules/

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mes_encryption_lan
 // @namespace    https://github.com/truongdoquocanh26122006-sys/facebook-message-encryption
-// @version      0.1.2
+// @version      0.1.5
 // @description  Mã hóa và giấu tin nhắn Facebook Messenger, gõ #bí mật# để mã hóa
 // @author       Qa
 // @match        https://*.facebook.com/*
@@ -90,6 +90,9 @@
     return res;
   }
   const hasEncoded = s => encodedPattern.test(s);
+  // don tin thuong: bo moi ky tu an cua he nay (U+200C va khoi tag) truoc khi gui
+  const STEGO_STRIP = /[\u200c\u{E0000}-\u{E007F}]/gu;
+  const stripStego = s => s.replace(STEGO_STRIP, "");
 
   // trang thai + pin, luu trong phien
   const state = { enabled: true, pin: null };
@@ -123,7 +126,7 @@
         return text.replace(SHOULD_ENCODE, " " + enc);
       }
     } catch (err) { console.log("[mes] loi ma hoa", err); }
-    return text;
+    return stripStego(text);
   }
 
   // luc nhan: thay ky tu an bang "tin nhan an: ..."
@@ -193,7 +196,7 @@
     box.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:2147483647;background:#171a21;color:#e6e8ee;border:1px solid #2b303b;border-radius:10px;font:13px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);overflow:hidden";
     box.innerHTML =
         '<div id="fbenc-head" style="display:flex;align-items:center;gap:8px;padding:9px 11px;cursor:pointer;user-select:none">'
-      +   '<span>🔒</span>'
+      +   '<span>Khoa</span>'
       +   '<span id="fbenc-title" style="font-weight:600;flex:1;white-space:nowrap">mes_encryption_lan</span>'
       +   '<span id="fbenc-toggle" style="color:#9aa3b2;font-size:15px;line-height:1">▾</span>'
       + '</div>'
